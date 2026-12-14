@@ -26,7 +26,7 @@ import { sentences, t } from "@/utils/i18n";
 import { ensureEl, getPointer } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { MAX_ZOOM, PAN_ZOOM_IDENTITY, type PanZoom, panBy, zoomAt } from "@/utils/pan-zoom-utils";
-import { errorText } from "@/utils/string-utils";
+import { errorText, escapeHtml } from "@/utils/string-utils";
 
 let selected: Selection<SVGElement, unknown, null, undefined> | null = null;
 let selectedId: number | null = null;
@@ -69,6 +69,8 @@ function renderDialog(): void {
         #burgPreviewObject > iframe { position: absolute; border: none; pointer-events: none; transform-origin: 0 0; }
         #burgEditor .burgFeature.inactive { color: #ddd }
         #burgEditor .burgFeature.inactive:hover { color: #abaaaa }
+        #burgPreviewAsk { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; text-align: center; padding: 1em; background: #f4f1ea; color: #444 }
+        #burgPreviewAsk p { margin: 0 }
       </style>
       <div id="burgBody" style="padding-bottom: 0.3em">
         <div style="display: flex; align-items: center">
@@ -655,6 +657,9 @@ function updateBurgPreview(burg: Burg): void {
   }
 
   ensureEl("burgPreviewSection").style.display = "block";
+  const waiting = Burgs.needsPreviewConsent(burg);
+  ensureEl("burgPreviewReset").style.display = waiting ? "none" : "";
+  if (waiting) return void askToGeneratePreview(burg);
 
   // recreate the element to force reload (Chrome bug)
   const container = ensureEl("burgPreviewObject");
@@ -678,11 +683,37 @@ function updateBurgPreview(burg: Burg): void {
   resetPreviewZoom();
 }
 
+/** Ask before loading the generator: a burg's map is made only once the user wants it */
+function askToGeneratePreview(burg: Burg): void {
+  clearTimeout(previewSettleTimer);
+  const kind = Burgs.previewKind(burg);
+  const container = ensureEl("burgPreviewObject");
+  container.innerHTML = /* html */ `<div id="burgPreviewAsk">
+      <p>${t("Generate a {{kind}} map for {{burg}}?", { kind: t(kind), burg: escapeHtml(burg.name || "") })}</p>
+      <div style="display: flex; gap: 0.5em">
+        <button id="burgPreviewGenerate">${t("Generate")}</button>
+        <button id="burgPreviewGenerateOpen" data-tip="${t("Generate and open it in a new tab")}" class="icon-link-ext"></button>
+      </div>
+    </div>`;
+  ensureEl("burgPreviewGenerate").addEventListener("click", () => generatePreview(burg));
+  ensureEl("burgPreviewGenerateOpen").addEventListener("click", () => {
+    generatePreview(burg);
+    openBurgLink();
+  });
+}
+
+function generatePreview(burg: Burg): void {
+  burg.previewGenerated = true;
+  updateBurgPreview(burg);
+}
+
 function openBurgLink(): void {
   const id = getSelectedId();
   const burg = pack.burgs[id];
   const link = Burgs.getPreview(burg).link;
-  if (link) openURL(link);
+  if (!link) return;
+  if (Burgs.needsPreviewConsent(burg)) return void askToGeneratePreview(burg);
+  openURL(link);
 }
 
 function setCustomPreview(): void {

@@ -57,6 +57,7 @@ export interface Burg {
   temple?: number;
   group?: string;
   link?: string;
+  previewGenerated?: boolean; // the user agreed to generate its map preview; until then the generator is not loaded
   MFCG?: string;
   production?: BurgProduction; // units of each good made in the last production run
   product?: number; // gross product from the last production run
@@ -780,6 +781,22 @@ class BurgModule {
 
     const link = url.toString();
     return { link, preview: `${link}&preview=1` };
+  }
+
+  /** Whether the burg's preview comes from a generator and waits for the user to ask for it */
+  needsPreviewConsent(burg: Burg): boolean {
+    return !burg.link && !burg.previewGenerated && Boolean(this.getPreview(burg).preview);
+  }
+
+  /** The generator's display name for the burg's group preview, e.g. "village" */
+  previewKind(burg: Burg): string {
+    const group = options.map.burgs.groups.find(group => group.name === burg.group);
+    const kinds: Record<string, string> = {
+      "watabou-city": "city",
+      "watabou-village": "village",
+      "watabou-dwelling": "dwelling"
+    };
+    return (group?.preview && kinds[group.preview]) || "map";
   }
 
   getPreview(burg: Burg): { link: string | null; preview: string | null } {
