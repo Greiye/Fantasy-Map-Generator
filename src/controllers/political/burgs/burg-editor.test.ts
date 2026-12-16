@@ -31,7 +31,7 @@ it("does not reparent a loaded preview when opening or closing the dialog", () =
   options.app.mode = null;
   vi.stubGlobal("grid", { cells: { temp: [20] } });
   vi.stubGlobal("pack", {
-    burgs: [null, { i: 1, cell: 0, state: 0, name: "Polmabas", group: "city", population: 10 }],
+    burgs: [null, { i: 1, cell: 0, state: 0, name: "Polmabas", group: "city", population: 10, previewGenerated: true }],
     cells: { province: [0], g: [0], h: [30] },
     states: [{ name: "Neutrals" }],
     cultures: []
@@ -63,4 +63,33 @@ it("does not reparent a loaded preview when opening or closing the dialog", () =
 
   expect(reparentedPreviews).toEqual([]);
   expect(document.getElementById("burgEditor")).toBeNull();
+});
+
+it("asks before generating a burg map, then loads it and remembers the answer", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  const burg = { i: 1, cell: 0, state: 0, name: "Polmabas", group: "city", population: 10 } as Record<string, unknown>;
+  vi.stubGlobal("pack", {
+    burgs: [null, burg],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [{ name: "Neutrals" }],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }), previewKind: () => "city" });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  expect(document.querySelectorAll("#burgPreviewObject iframe")).toHaveLength(0);
+  expect(document.querySelector("#burgPreviewAsk")!.textContent).toContain("Polmabas");
+
+  document.querySelector<HTMLButtonElement>("#burgPreviewGenerate")!.click();
+
+  expect(burg.previewGenerated).toBe(true);
+  const frames = document.querySelectorAll<HTMLIFrameElement>("#burgPreviewObject iframe");
+  expect(frames).toHaveLength(1);
+  expect(frames[0].src).toBe(preview);
+  Dialog.close("burgEditor");
 });

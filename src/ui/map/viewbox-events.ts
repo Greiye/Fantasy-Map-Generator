@@ -10,6 +10,7 @@ import { StatusLine } from "@/ui/status-line";
 import { debounce } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
 import { findEl } from "@/utils/node-utils";
+import { BurgHoverCard } from "./burg-hover-card";
 import { handleMouseMove } from "./map-tooltip";
 import { applyZoomBehavior } from "./zoom";
 
@@ -23,7 +24,11 @@ export function applyDefaultViewboxEvents(): void {
     .on(".drag", null)
     .on("click", onClick)
     .on("contextmenu", onContextMenu)
-    .on("touchmove mousemove", onMouseMove);
+    .on("touchmove mousemove", (event: MouseEvent | TouchEvent) => {
+      BurgHoverCard.update(event);
+      onMouseMove(event);
+    })
+    .on("mouseleave", BurgHoverCard.hide);
 
   select(Layers.get("legend").getEl())
     .on("pointerover", () =>
