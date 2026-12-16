@@ -8,6 +8,7 @@ import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
 import { Dialog } from "@/ui/dialog/dialog";
 import { checkbox } from "@/ui/elements/checkbox";
+import { BurgHoverCard } from "@/ui/map/burg-hover-card";
 import { StatusLine } from "@/ui/status-line";
 import { toast } from "@/ui/toasts";
 import { downloadFile } from "@/utils/file-utils";
@@ -85,6 +86,7 @@ function teardown(): void {
   if (!findEl("canvas3d")) return;
   void stop();
   findEl("canvas3d")?.remove();
+  BurgHoverCard.hide();
   if (findEl("options3d")) Dialog.close("options3d");
   if (findEl("preview3d")) Dialog.close("preview3d");
 }
@@ -135,7 +137,9 @@ async function open(type: string): Promise<void> {
   canvas.onmouseleave = () => {
     canvas.dataset.hovered = String((+canvas.dataset.hovered! | 0) + 1);
     if (+canvas.dataset.hovered > 2) delete canvas.dataset.tip; // learnt by now
+    BurgHoverCard.hide();
   };
+  if (type === "viewMesh") addBurgPicking(canvas);
 
   if (type === "heightmap3DView") {
     renderPreviewDialog();
@@ -150,6 +154,35 @@ async function open(type: string): Promise<void> {
   } else document.body.insertBefore(canvas, ensureEl("optionsContainer"));
 
   toggleOptions();
+}
+
+/** Burgs in the 3D mesh view: hover shows a generated burg's card, a click opens the burg editor */
+function addBurgPicking(canvas: HTMLCanvasElement): void {
+  let pending = 0;
+  let down: { x: number; y: number } | null = null;
+  const pick = (event: MouseEvent) => renderer?.pickBurg(event.clientX, event.clientY) ?? null;
+
+  canvas.addEventListener("pointermove", event => {
+    if (event.buttons) return; // panning or rotating
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => {
+      const burgId = pick(event);
+      canvas.style.cursor = burgId ? "pointer" : "";
+      if (burgId) BurgHoverCard.show(burgId, event.clientX, event.clientY);
+      else BurgHoverCard.hide();
+    });
+  });
+  canvas.addEventListener("pointerdown", event => {
+    down = { x: event.clientX, y: event.clientY };
+    BurgHoverCard.hide();
+  });
+  canvas.addEventListener("click", event => {
+    const moved = down ? Math.hypot(event.clientX - down.x, event.clientY - down.y) : 0;
+    down = null;
+    if (moved > 5) return; // a drag, not a click
+    const burgId = pick(event);
+    if (burgId) void Controllers.BurgEditor.open(burgId);
+  });
 }
 
 function renderPreviewDialog(): void {
