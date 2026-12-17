@@ -102,25 +102,33 @@ function hide(): void {
   if (card) card.style.display = "none";
 }
 
-/** Show the card while the pointer is on a burg icon or label whose map was generated */
-function update(event: MouseEvent | TouchEvent): void {
-  const target = event.target instanceof Element ? event.target : null;
-  const burgEl = target?.closest<SVGElement>("[data-label-type='burg'][data-id], [data-layer=burgIcons] [data-id]");
-  const burgId = burgEl ? Number(burgEl.dataset.id) : null;
-  const html = burgId === null ? null : render(burgId);
-  if (burgId === null || !html) {
+/** Show the card by a screen point for a burg whose map was generated; false if there is nothing to show */
+function show(burgId: number, x: number, y: number): boolean {
+  const html = render(burgId);
+  if (!html) {
     hide();
-    return;
+    return false;
   }
-
   const card = element();
   if (shownId !== burgId) {
     card.innerHTML = html;
     shownId = burgId;
   }
   card.style.display = "block";
-  const point = "touches" in event ? event.touches[0] : event;
-  if (point) place(card, point.clientX, point.clientY);
+  place(card, x, y);
+  return true;
 }
 
-export const BurgHoverCard = { update, hide };
+/** Show the card while the pointer is on a burg icon or label whose map was generated */
+function update(event: MouseEvent | TouchEvent): void {
+  const target = event.target instanceof Element ? event.target : null;
+  const burgEl = target?.closest<SVGElement>("[data-label-type='burg'][data-id], [data-layer=burgIcons] [data-id]");
+  const point = "touches" in event ? event.touches[0] : event;
+  if (!burgEl || !point) {
+    hide();
+    return;
+  }
+  show(Number(burgEl.dataset.id), point.clientX, point.clientY);
+}
+
+export const BurgHoverCard = { update, show, hide };

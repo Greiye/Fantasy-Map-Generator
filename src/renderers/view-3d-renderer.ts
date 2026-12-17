@@ -535,6 +535,7 @@ async function createLabels() {
       const burgSprite = await createTextLabel({ text: burg.label?.text ?? burg.name ?? "", ...burgOptions });
 
       burgSprite.position.set(x, y + burgOptions.elevation, z);
+      burgSprite.userData.burgId = i;
       burgSprite.size = burgOptions.size;
 
       labels.push(burgSprite);
@@ -547,6 +548,7 @@ async function createLabels() {
       const material = getIconMaterial(burg.group!, burgOptions.iconColor);
       const iconMesh = new THREE.Mesh(geometry, material);
       iconMesh.position.set(x, y, z);
+      iconMesh.userData.burgId = i;
 
       icons.push(iconMesh);
       scene.add(iconMesh);
@@ -998,6 +1000,42 @@ function addGlobe3dMesh() {
   else render();
 }
 
+const picker = new THREE.Raycaster();
+const BURG_PICK_RADIUS = 0.015; // of the camera distance to the ground point, in map units
+
+/** The burg under a screen point in the 3D mesh view: its icon or label, else the nearest burg to the ground there */
+function pickBurg(clientX: number, clientY: number): number | null {
+  if (!active || isGlobeView() || !Renderer || !camera || !mesh) return null;
+  const rect = Renderer.domElement.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const ndc = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  );
+  picker.setFromCamera(ndc, camera);
+
+  const markers = [...icons, ...labels].filter(object => object.visible && object.userData.burgId);
+  const marker = picker.intersectObjects(markers, false)[0];
+  if (marker) return marker.object.userData.burgId as number;
+
+  const ground = picker.intersectObject(mesh, false)[0];
+  if (!ground) return null;
+  const x = ground.point.x + options.map.graph.width / 2;
+  const y = ground.point.z + options.map.graph.height / 2;
+  const radius = Math.max(1.5, camera.position.distanceTo(ground.point) * BURG_PICK_RADIUS);
+  let nearest: number | null = null;
+  let best = radius * radius;
+  for (const burg of pack.burgs) {
+    if (!burg?.i || burg.removed) continue;
+    const d = (burg.x - x) ** 2 + (burg.y - y) ** 2;
+    if (d < best) {
+      best = d;
+      nearest = burg.i;
+    }
+  }
+  return nearest;
+}
+
 // render 3d scene and camera, do only on controls change
 const renderThrottled = throttle(doWorkOnRender, 200);
 function render() {
@@ -1157,6 +1195,7 @@ function applyWaterAnimation(mat: THREE.MeshLambertMaterial, flowTexture: THREE.
 export {
   create,
   exportOBJ,
+  pickBurg,
   redraw,
   screenshotUrl,
   setBuildListener,
